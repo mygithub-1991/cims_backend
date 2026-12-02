@@ -308,8 +308,13 @@ class ExpenseResponse(ExpenseBase):
         from_attributes = True
 
 
+class ExpensePush(ExpenseCreate):
+    # Server id the device already knows (None for an expense it has never synced)
+    id: Optional[int] = None
+
+
 class BulkExpenseCreate(BaseModel):
-    expenses: List[ExpenseCreate]
+    expenses: List[ExpensePush]
 class SyncRequest(BaseModel):
     device_id: str
     last_sync_timestamp: int  # Client's last sync time

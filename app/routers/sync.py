@@ -373,14 +373,23 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
 
     for expense_data in bulk_data.expenses:
         try:
-            # Check if expense with matching device_id exists
-            existing = db.query(Expense).filter(
-                Expense.device_id == expense_data.device_id
-            ).first() if expense_data.device_id else None
+            # Match the SAME expense: by server id when the device knows it, otherwise by
+            # its natural key. (Matching on device_id alone made every new expense from a
+            # device overwrite the previous one.)
+            existing = None
+            if expense_data.id:
+                existing = db.query(Expense).filter(Expense.id == expense_data.id).first()
+            if existing is None and expense_data.device_id:
+                existing = db.query(Expense).filter(
+                    Expense.device_id == expense_data.device_id,
+                    Expense.expense_date == timestamp_to_datetime(expense_data.expense_date),
+                    Expense.amount == expense_data.amount,
+                    Expense.description == expense_data.description,
+                ).first()
 
             if existing:
                 # Update existing
-                for key, value in expense_data.model_dump(exclude_unset=True, exclude={"device_id"}).items():
+                for key, value in expense_data.model_dump(exclude_unset=True, exclude={"device_id", "id"}).items():
                     # Convert expense_date if present
                     if key == "expense_date" and value is not None:
                         value = timestamp_to_datetime(value)
@@ -390,7 +399,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 updated += 1
             else:
                 # Create new - convert expense_date
-                expense_dict = expense_data.model_dump(exclude={"device_id"})
+                expense_dict = expense_data.model_dump(exclude={"device_id", "id"})
                 expense_dict["expense_date"] = timestamp_to_datetime(expense_data.expense_date)
 
                 db_expense = Expense(
