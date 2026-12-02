@@ -19,11 +19,14 @@ def get_expenses(
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
     search: Optional[str] = None,
+    academic_year: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user)
 ):
     """Get all expenses with optional filtering and search"""
     query = db.query(Expense).filter(Expense.is_deleted == False)
+    if academic_year:
+        query = query.filter(Expense.academic_year == academic_year)
 
     if category:
         query = query.filter(Expense.category == category)

@@ -4,7 +4,8 @@ from typing import List
 from datetime import datetime
 from app.database import get_db
 from app.models import Batch
-from app.schemas import BatchCreate, BatchUpdate, BatchResponse, timestamp_to_datetime
+from app.schemas import BatchCreate, BatchUpdate, BatchResponse, BatchCopyYear, timestamp_to_datetime
+from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
 
 router = APIRouter()
@@ -16,10 +17,13 @@ def get_batches(
     limit: int = 100,
     include_deleted: bool = False,
     search: str = None,
+    academic_year: str = None,
     db: Session = Depends(get_db)
 ):
-    """Get all batches with optional search"""
+    """Get all batches with optional search (and academic-year filter)"""
     query = db.query(Batch)
+    if academic_year:
+        query = query.filter(Batch.academic_year == academic_year)
     if not include_deleted:
         query = query.filter(Batch.is_deleted == False)
     if search:
@@ -30,6 +34,28 @@ def get_batches(
         )
     batches = query.offset(skip).limit(limit).all()
     return batches
+
+
+@router.post("/copy-year", response_model=List[BatchResponse], status_code=status.HTTP_201_CREATED)
+def copy_batches_to_year(data: BatchCopyYear, db: Session = Depends(get_db)):
+    """Copy a year's batches (name, timing, teacher) into another year, skipping names already there."""
+    if not (valid_year(data.from_academic_year) and valid_year(data.to_academic_year)):
+        raise HTTPException(status_code=400, detail="Invalid academic year")
+    if data.from_academic_year == data.to_academic_year:
+        raise HTTPException(status_code=400, detail="Source and target year are the same")
+    have = {b.name for b in db.query(Batch).filter(Batch.academic_year == data.to_academic_year, Batch.is_deleted == False)}
+    created = []
+    for b in db.query(Batch).filter(Batch.academic_year == data.from_academic_year, Batch.is_deleted == False).all():
+        if b.name in have:
+            continue
+        nb = Batch(name=b.name, time=b.time, teacher_id=b.teacher_id, academic_year=data.to_academic_year,
+                   last_synced_at=now_ist())
+        db.add(nb)
+        created.append(nb)
+    db.commit()
+    for nb in created:
+        db.refresh(nb)
+    return created
 
 
 @router.get("/{batch_id}", response_model=BatchResponse)

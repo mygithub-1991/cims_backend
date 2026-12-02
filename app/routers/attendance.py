@@ -19,10 +19,13 @@ def get_attendance(
     date: Optional[int] = None,
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
+    academic_year: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     """Get attendance records with enhanced filtering"""
     query = db.query(Attendance).filter(Attendance.is_deleted == False)
+    if academic_year:
+        query = query.join(Student, Student.id == Attendance.student_id).filter(Student.academic_year == academic_year)
 
     if student_id:
         query = query.filter(Attendance.student_id == student_id)

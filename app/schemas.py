@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
+from app.utils.academic_year import current_academic_year, new_person_key, is_valid as _valid_year
 from typing import Optional, List, Any
 from datetime import datetime
 
@@ -105,6 +106,7 @@ class BatchBase(BaseModel):
     name: str
     time: str
     teacher_id: int
+    academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
 
 
 class BatchCreate(BatchBase):
@@ -155,6 +157,8 @@ class StudentBase(BaseModel):
     referred_by: Optional[str] = None
     board: Optional[str] = None
     school_id: Optional[int] = None
+    academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
+    person_key: str = Field(default_factory=new_person_key, description="Same value for the same student in every academic year")
 
 
 class StudentCreate(StudentBase):
@@ -277,6 +281,7 @@ class ExpenseBase(BaseModel):
     vendor_name: Optional[str] = None
     receipt_number: Optional[str] = None
     notes: Optional[str] = None
+    academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
 
 
 class ExpenseCreate(ExpenseBase):
@@ -375,3 +380,22 @@ class BulkAttendanceCreate(BaseModel):
 
 
 # Expense Schemas
+
+
+# Promotion (move a student into another academic year)
+class StudentPromote(BaseModel):
+    to_academic_year: str
+    batch_id: int
+    total_fees: float
+    payment_mode: str
+    installment_type: Optional[str] = None
+    roll_number: Optional[str] = None   # defaults to the current roll number
+    referred_by: Optional[str] = None
+    board: Optional[str] = None
+    school_id: Optional[int] = None
+    device_id: Optional[str] = None
+
+
+class BatchCopyYear(BaseModel):
+    from_academic_year: str
+    to_academic_year: str

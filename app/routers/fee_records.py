@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
-from app.models import FeeRecord
+from app.models import FeeRecord, Student
 from app.schemas import FeeRecordCreate, FeeRecordResponse, timestamp_to_datetime
 from app.utils.timezone import now_ist
 
@@ -15,10 +15,13 @@ def get_fee_records(
     skip: int = 0,
     limit: int = 100,
     student_id: int = None,
+    academic_year: str = None,
     db: Session = Depends(get_db)
 ):
-    """Get all fee records"""
+    """Get all fee records (optionally only those of students in an academic year)"""
     query = db.query(FeeRecord).filter(FeeRecord.is_deleted == False)
+    if academic_year:
+        query = query.join(Student, Student.id == FeeRecord.student_id).filter(Student.academic_year == academic_year)
     if student_id:
         query = query.filter(FeeRecord.student_id == student_id)
     fee_records = query.offset(skip).limit(limit).all()

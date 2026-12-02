@@ -4,7 +4,9 @@ from typing import List
 from datetime import datetime
 from app.database import get_db
 from app.models import Student
-from app.schemas import StudentCreate, StudentUpdate, StudentResponse, timestamp_to_datetime
+from app.models import Batch
+from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, timestamp_to_datetime
+from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
 
 router = APIRouter()
@@ -17,10 +19,13 @@ def get_students(
     include_deleted: bool = False,
     batch_id: int = None,
     search: str = None,
+    academic_year: str = None,
     db: Session = Depends(get_db)
 ):
-    """Get all students with optional search"""
+    """Get all students with optional search (and academic-year filter)"""
     query = db.query(Student)
+    if academic_year:
+        query = query.filter(Student.academic_year == academic_year)
     if not include_deleted:
         query = query.filter(Student.is_deleted == False)
     if batch_id:
@@ -46,9 +51,12 @@ def get_student(student_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/roll/{roll_number}", response_model=StudentResponse)
-def get_student_by_roll(roll_number: str, db: Session = Depends(get_db)):
-    """Get a student by roll number"""
-    student = db.query(Student).filter(Student.roll_number == roll_number).first()
+def get_student_by_roll(roll_number: str, academic_year: str = None, db: Session = Depends(get_db)):
+    """Get a student by roll number (in the given academic year, or the latest one)"""
+    q = db.query(Student).filter(Student.roll_number == roll_number)
+    if academic_year:
+        q = q.filter(Student.academic_year == academic_year)
+    student = q.order_by(Student.academic_year.desc()).first()
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
     return student
@@ -57,10 +65,13 @@ def get_student_by_roll(roll_number: str, db: Session = Depends(get_db)):
 @router.post("/", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 def create_student(student: StudentCreate, db: Session = Depends(get_db)):
     """Create a new student"""
-    # Check if roll number already exists
-    existing = db.query(Student).filter(Student.roll_number == student.roll_number).first()
+    # Roll numbers are unique within an academic year
+    existing = db.query(Student).filter(
+        Student.roll_number == student.roll_number,
+        Student.academic_year == student.academic_year,
+    ).first()
     if existing:
-        raise HTTPException(status_code=400, detail="Roll number already exists")
+        raise HTTPException(status_code=400, detail="Roll number already exists in this academic year")
 
     db_student = Student(
         **student.model_dump(exclude={"device_id"}),
@@ -137,3 +148,67 @@ def restore_student(student_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_student)
     return db_student
+
+
+@router.post("/{student_id}/promote", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
+def promote_student(student_id: int, data: StudentPromote, db: Session = Depends(get_db)):
+    """Move a student into another academic year.
+
+    Creates a NEW student record in the target year (own batch, fees and attendance) that shares
+    the person_key of the original, so it is the same student across years. The original record
+    and its fee history stay untouched.
+    """
+    src = db.query(Student).filter(Student.id == student_id).first()
+    if not src:
+        raise HTTPException(status_code=404, detail="Student not found")
+    if not valid_year(data.to_academic_year):
+        raise HTTPException(status_code=400, detail="Invalid academic year (use e.g. 2026-2027)")
+    if data.to_academic_year == src.academic_year:
+        raise HTTPException(status_code=400, detail="Student is already in this academic year")
+
+    already = db.query(Student).filter(
+        Student.person_key == src.person_key,
+        Student.academic_year == data.to_academic_year,
+        Student.is_deleted == False,
+    ).first()
+    if already:
+        raise HTTPException(status_code=409, detail="Student already exists in this academic year")
+
+    batch = db.query(Batch).filter(Batch.id == data.batch_id, Batch.is_deleted == False).first()
+    if not batch or batch.academic_year != data.to_academic_year:
+        raise HTTPException(status_code=400, detail="Batch must belong to the target academic year")
+
+    roll = data.roll_number or src.roll_number
+    if db.query(Student).filter(Student.roll_number == roll, Student.academic_year == data.to_academic_year).first():
+        raise HTTPException(status_code=400, detail="Roll number already exists in the target academic year")
+
+    new = Student(
+        roll_number=roll,
+        name=src.name,
+        contact_number=src.contact_number,
+        total_fees=data.total_fees,
+        batch_id=data.batch_id,
+        payment_mode=data.payment_mode,
+        installment_type=data.installment_type,
+        referred_by=data.referred_by if data.referred_by is not None else src.referred_by,
+        board=data.board if data.board is not None else src.board,
+        school_id=data.school_id if data.school_id is not None else src.school_id,
+        academic_year=data.to_academic_year,
+        person_key=src.person_key,
+        device_id=data.device_id,
+        last_synced_at=now_ist(),
+    )
+    db.add(new)
+    db.commit()
+    db.refresh(new)
+    return new
+
+
+@router.get("/{student_id}/history", response_model=List[StudentResponse])
+def student_history(student_id: int, db: Session = Depends(get_db)):
+    """Every academic-year record of the same student, oldest first."""
+    src = db.query(Student).filter(Student.id == student_id).first()
+    if not src:
+        raise HTTPException(status_code=404, detail="Student not found")
+    return (db.query(Student).filter(Student.person_key == src.person_key, Student.is_deleted == False)
+            .order_by(Student.academic_year).all())

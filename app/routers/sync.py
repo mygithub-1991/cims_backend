@@ -247,10 +247,13 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
     for student_data in bulk_data.students:
         try:
             # Check by roll number (unique identifier)
-            existing = db.query(Student).filter(Student.roll_number == student_data.roll_number).first()
+            existing = db.query(Student).filter(
+                Student.roll_number == student_data.roll_number,
+                Student.academic_year == student_data.academic_year,
+            ).first()
 
             if existing:
-                update_data = student_data.model_dump(exclude={"device_id", "roll_number"})
+                update_data = student_data.model_dump(exclude={"device_id", "roll_number", "academic_year", "person_key"})
 
                 # Convert timestamp fields to datetime
                 if "deleted_at" in update_data and update_data["deleted_at"] is not None:
@@ -409,6 +412,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 existing = db.query(Expense).filter(
                     Expense.device_id == expense_data.device_id,
                     Expense.expense_date == timestamp_to_datetime(expense_data.expense_date),
+                    Expense.academic_year == expense_data.academic_year,
                     Expense.amount == expense_data.amount,
                     Expense.description == expense_data.description,
                 ).first()
