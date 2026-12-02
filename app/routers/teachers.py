@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
+from app.utils.tombstones import log_tombstone
 from app.models import Teacher
 from app.schemas import TeacherCreate, TeacherUpdate, TeacherResponse, timestamp_to_datetime
 from app.utils.timezone import now_ist
@@ -108,6 +109,7 @@ def delete_teacher(teacher_id: int, soft: bool = True, db: Session = Depends(get
         db.commit()
         return {"message": "Teacher soft deleted successfully"}
     else:
+        log_tombstone(db, "teachers", db_teacher.id)
         db.delete(db_teacher)
         db.commit()
         return {"message": "Teacher permanently deleted"}

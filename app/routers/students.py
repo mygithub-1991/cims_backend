@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
+from app.utils.tombstones import log_tombstone
 from app.models import Student
 from app.models import Batch, AcademicYear
 from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, timestamp_to_datetime
@@ -130,6 +131,7 @@ def delete_student(student_id: int, soft: bool = True, db: Session = Depends(get
         db.commit()
         return {"message": "Student soft deleted successfully"}
     else:
+        log_tombstone(db, "students", db_student.id)
         db.delete(db_student)
         db.commit()
         return {"message": "Student permanently deleted"}

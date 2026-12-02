@@ -343,6 +343,24 @@ class SyncRequest(BaseModel):
     last_sync_timestamp: int  # Client's last sync time
 
 
+class FeeRecordUpdate(BaseModel):
+    amount_paid: Optional[float] = None
+    payment_method: Optional[str] = None
+    date: Optional[int] = None
+    remarks: Optional[str] = None
+    is_deleted: Optional[bool] = None
+
+
+class AttendanceUpdate(BaseModel):
+    is_present: Optional[bool] = None
+    is_deleted: Optional[bool] = None
+
+
+class TombstoneOut(BaseModel):
+    entity: str
+    entity_id: int
+
+
 class SyncData(BaseModel):
     schools: List[SchoolResponse] = []
     teachers: List[TeacherResponse] = []
@@ -351,6 +369,7 @@ class SyncData(BaseModel):
     fee_records: List[FeeRecordResponse] = []
     attendance: List[AttendanceResponse] = []
     expenses: List[ExpenseResponse] = []
+    tombstones: List[TombstoneOut] = []
 
 
 class SyncResponse(BaseModel):

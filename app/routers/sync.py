@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
-from app.models import School, Teacher, Batch, Student, FeeRecord, Attendance, Expense, SyncLog
+from app.models import School, Teacher, Batch, Student, FeeRecord, Attendance, Expense, SyncLog, SyncTombstone
 from app.schemas import (
     SyncRequest, SyncResponse, SyncData,
     SchoolCreate, TeacherCreate, BatchCreate, StudentCreate, FeeRecordCreate, AttendanceCreate, ExpenseCreate,
@@ -37,9 +37,10 @@ def pull_sync(sync_request: SyncRequest, db: Session = Depends(get_db)):
     teachers = db.query(Teacher).filter(Teacher.updated_at > last_sync).all()
     batches = db.query(Batch).filter(Batch.updated_at > last_sync).all()
     students = db.query(Student).filter(Student.updated_at > last_sync).all()
-    fee_records = db.query(FeeRecord).filter(FeeRecord.created_at > last_sync).all()
-    attendance = db.query(Attendance).filter(Attendance.created_at > last_sync).all()
+    fee_records = db.query(FeeRecord).filter(FeeRecord.updated_at > last_sync).all()
+    attendance = db.query(Attendance).filter(Attendance.updated_at > last_sync).all()
     expenses = db.query(Expense).filter(Expense.updated_at > last_sync).all()
+    tombstones = db.query(SyncTombstone).filter(SyncTombstone.deleted_at > last_sync).all()
 
     sync_data = SyncData(
         schools=schools,
@@ -48,7 +49,8 @@ def pull_sync(sync_request: SyncRequest, db: Session = Depends(get_db)):
         students=students,
         fee_records=fee_records,
         attendance=attendance,
-        expenses=expenses
+        expenses=expenses,
+        tombstones=[{"entity": t.entity, "entity_id": t.entity_id} for t in tombstones],
     )
 
     return SyncResponse(
@@ -195,7 +197,8 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
             if batch_data.device_id:
                 existing = db.query(Batch).filter(
                     Batch.device_id == batch_data.device_id,
-                    Batch.name == batch_data.name
+                    Batch.name == batch_data.name,
+                    Batch.academic_year == batch_data.academic_year,
                 ).first()
 
             if existing:

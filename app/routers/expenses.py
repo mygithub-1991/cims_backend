@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
 from app.database import get_db
+from app.utils.tombstones import log_tombstone
 from app.models import Expense
 from app.schemas import ExpenseCreate, ExpenseUpdate, ExpenseResponse, BulkExpenseCreate, timestamp_to_datetime
 from app.auth import get_current_user
@@ -138,6 +139,7 @@ def delete_expense(
         raise HTTPException(status_code=404, detail="Expense not found")
 
     if hard_delete:
+        log_tombstone(db, "expenses", db_expense.id)
         db.delete(db_expense)
     else:
         db_expense.is_deleted = True

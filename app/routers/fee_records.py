@@ -4,7 +4,8 @@ from typing import List
 from datetime import datetime
 from app.database import get_db
 from app.models import FeeRecord, Student
-from app.schemas import FeeRecordCreate, FeeRecordResponse, timestamp_to_datetime
+from app.schemas import FeeRecordCreate, FeeRecordResponse, FeeRecordUpdate, timestamp_to_datetime
+from app.utils.tombstones import log_tombstone
 from app.utils.timezone import now_ist
 
 router = APIRouter()
@@ -68,3 +69,51 @@ def create_fee_record(fee_record: FeeRecordCreate, db: Session = Depends(get_db)
     db.commit()
     db.refresh(db_fee_record)
     return db_fee_record
+
+
+@router.put("/{fee_record_id}", response_model=FeeRecordResponse)
+def update_fee_record(fee_record_id: int, data: FeeRecordUpdate, db: Session = Depends(get_db)):
+    """Edit a payment (amount, method, date, remarks). The receipt number never changes."""
+    fee = db.query(FeeRecord).filter(FeeRecord.id == fee_record_id).first()
+    if not fee:
+        raise HTTPException(status_code=404, detail="Fee record not found")
+    changes = data.model_dump(exclude_unset=True)
+    if "date" in changes and changes["date"] is not None:
+        changes["date"] = timestamp_to_datetime(changes["date"])
+    if "is_deleted" in changes:
+        fee.deleted_at = now_ist() if changes["is_deleted"] else None
+    for key, value in changes.items():
+        setattr(fee, key, value)
+    fee.last_synced_at = now_ist()
+    db.commit()
+    db.refresh(fee)
+    return fee
+
+
+@router.delete("/{fee_record_id}")
+def delete_fee_record(fee_record_id: int, soft: bool = True, db: Session = Depends(get_db)):
+    """Void a payment (soft, default) or remove it permanently."""
+    fee = db.query(FeeRecord).filter(FeeRecord.id == fee_record_id).first()
+    if not fee:
+        raise HTTPException(status_code=404, detail="Fee record not found")
+    if soft:
+        fee.is_deleted = True
+        fee.deleted_at = now_ist()
+        db.commit()
+        return {"message": "Fee record voided"}
+    log_tombstone(db, "fee_records", fee.id)
+    db.delete(fee)
+    db.commit()
+    return {"message": "Fee record permanently deleted"}
+
+
+@router.post("/{fee_record_id}/restore", response_model=FeeRecordResponse)
+def restore_fee_record(fee_record_id: int, db: Session = Depends(get_db)):
+    fee = db.query(FeeRecord).filter(FeeRecord.id == fee_record_id).first()
+    if not fee:
+        raise HTTPException(status_code=404, detail="Fee record not found")
+    fee.is_deleted = False
+    fee.deleted_at = None
+    db.commit()
+    db.refresh(fee)
+    return fee

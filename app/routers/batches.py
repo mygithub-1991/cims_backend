@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
+from app.utils.tombstones import log_tombstone
 from app.models import Batch, AcademicYear
 from app.schemas import BatchCreate, BatchUpdate, BatchResponse, BatchCopyYear, timestamp_to_datetime
 from app.utils.academic_year import is_valid as valid_year
@@ -128,6 +129,7 @@ def delete_batch(batch_id: int, soft: bool = True, db: Session = Depends(get_db)
         db.commit()
         return {"message": "Batch soft deleted successfully"}
     else:
+        log_tombstone(db, "batches", db_batch.id)
         db.delete(db_batch)
         db.commit()
         return {"message": "Batch permanently deleted"}

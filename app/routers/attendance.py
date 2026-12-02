@@ -5,7 +5,8 @@ from typing import List, Optional
 from datetime import datetime
 from app.database import get_db
 from app.models import Attendance, Student
-from app.schemas import AttendanceCreate, AttendanceResponse, timestamp_to_datetime
+from app.schemas import AttendanceCreate, AttendanceResponse, AttendanceUpdate, timestamp_to_datetime
+from app.utils.tombstones import log_tombstone
 from app.utils.timezone import now_ist
 
 router = APIRouter()
@@ -248,3 +249,36 @@ def get_attendance_summary(
         "absent": absent,
         "attendance_percentage": round(percentage, 2)
     }
+
+
+@router.put("/{attendance_id}", response_model=AttendanceResponse)
+def update_attendance(attendance_id: int, data: AttendanceUpdate, db: Session = Depends(get_db)):
+    """Correct a present/absent mark."""
+    rec = db.query(Attendance).filter(Attendance.id == attendance_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Attendance record not found")
+    changes = data.model_dump(exclude_unset=True)
+    if "is_deleted" in changes:
+        rec.deleted_at = now_ist() if changes["is_deleted"] else None
+    for key, value in changes.items():
+        setattr(rec, key, value)
+    rec.last_synced_at = now_ist()
+    db.commit()
+    db.refresh(rec)
+    return rec
+
+
+@router.delete("/{attendance_id}")
+def delete_attendance(attendance_id: int, soft: bool = True, db: Session = Depends(get_db)):
+    rec = db.query(Attendance).filter(Attendance.id == attendance_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Attendance record not found")
+    if soft:
+        rec.is_deleted = True
+        rec.deleted_at = now_ist()
+        db.commit()
+        return {"message": "Attendance record deleted"}
+    log_tombstone(db, "attendance", rec.id)
+    db.delete(rec)
+    db.commit()
+    return {"message": "Attendance record permanently deleted"}

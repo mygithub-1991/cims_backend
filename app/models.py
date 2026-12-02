@@ -159,6 +159,7 @@ class FeeRecord(Base):
     is_deleted = Column(Boolean, default=False, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist, index=True)
 
     # Mobile device tracking
     device_id = Column(String(255), nullable=True)
@@ -177,6 +178,7 @@ class Attendance(Base):
     is_deleted = Column(Boolean, default=False, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist, index=True)
 
     # Mobile device tracking
     device_id = Column(String(255), nullable=True)
@@ -206,6 +208,16 @@ class Expense(Base):
     # Mobile device tracking
     device_id = Column(String(255), nullable=True)
     last_synced_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class SyncTombstone(Base):
+    """A permanently deleted row - lets devices remove it on their next pull."""
+    __tablename__ = "sync_tombstones"
+
+    id = Column(Integer, primary_key=True)
+    entity = Column(String(30), nullable=False)       # students, batches, fee_records, ...
+    entity_id = Column(Integer, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, index=True)
 
 
 class SyncLog(Base):
