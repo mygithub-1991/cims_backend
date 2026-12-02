@@ -331,7 +331,32 @@ class ExpenseResponse(ExpenseBase):
         from_attributes = True
 
 
+class SchoolPush(SchoolCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
+class TeacherPush(TeacherCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
+class BatchPush(BatchCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
+class StudentPush(StudentCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
+class FeeRecordPush(FeeRecordCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
+class AttendancePush(AttendanceCreate):
+    client_id: Optional[int] = None   # the phone's local id, echoed back in the response
+
+
 class ExpensePush(ExpenseCreate):
+    client_id: Optional[int] = None
     # Server id the device already knows (None for an expense it has never synced)
     id: Optional[int] = None
 
@@ -381,27 +406,27 @@ class SyncResponse(BaseModel):
 
 # Bulk operations for sync
 class BulkSchoolCreate(BaseModel):
-    schools: List[SchoolCreate]
+    schools: List[SchoolPush]
 
 
 class BulkTeacherCreate(BaseModel):
-    teachers: List[TeacherCreate]
+    teachers: List[TeacherPush]
 
 
 class BulkBatchCreate(BaseModel):
-    batches: List[BatchCreate]
+    batches: List[BatchPush]
 
 
 class BulkStudentCreate(BaseModel):
-    students: List[StudentCreate]
+    students: List[StudentPush]
 
 
 class BulkFeeRecordCreate(BaseModel):
-    fee_records: List[FeeRecordCreate]
+    fee_records: List[FeeRecordPush]
 
 
 class BulkAttendanceCreate(BaseModel):
-    attendance: List[AttendanceCreate]
+    attendance: List[AttendancePush]
 
 
 # Expense Schemas

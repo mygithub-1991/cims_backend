@@ -69,6 +69,7 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for school_data in bulk_data.schools:
         try:
@@ -82,7 +83,7 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
 
             if existing:
                 # Update existing
-                update_data = school_data.model_dump(exclude={"device_id"})
+                update_data = school_data.model_dump(exclude={"client_id", "device_id"})
 
                 # Convert timestamp fields to datetime
                 if "deleted_at" in update_data and update_data["deleted_at"] is not None:
@@ -97,15 +98,17 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
                 for field, value in update_data.items():
                     setattr(existing, field, value)
                 updated += 1
+                mapped.append((school_data.client_id, existing))
             else:
                 # Create new
                 db_school = School(
-                    **_ts(school_data.model_dump(exclude={"device_id"})),
+                    **_ts(school_data.model_dump(exclude={"client_id", "device_id"})),
                     device_id=school_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
                 )
                 db.add(db_school)
+                mapped.append((school_data.client_id, db_school))
                 created += 1
 
         except Exception as e:
@@ -117,7 +120,8 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -127,6 +131,7 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for teacher_data in bulk_data.teachers:
         try:
@@ -140,7 +145,7 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
 
             if existing:
                 # Update existing
-                update_data = teacher_data.model_dump(exclude={"device_id"})
+                update_data = teacher_data.model_dump(exclude={"client_id", "device_id"})
 
                 # Convert timestamp fields to datetime
                 if "date_of_joining" in update_data and update_data["date_of_joining"] is not None:
@@ -157,9 +162,10 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
                 for field, value in update_data.items():
                     setattr(existing, field, value)
                 updated += 1
+                mapped.append((teacher_data.client_id, existing))
             else:
                 # Create new - convert date_of_joining
-                teacher_dict = _ts(teacher_data.model_dump(exclude={"device_id"}))
+                teacher_dict = _ts(teacher_data.model_dump(exclude={"client_id", "device_id"}))
                 teacher_dict["date_of_joining"] = timestamp_to_datetime(teacher_data.date_of_joining)
 
                 db_teacher = Teacher(
@@ -169,6 +175,7 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
                     # created_at and updated_at use defaults from model
                 )
                 db.add(db_teacher)
+                mapped.append((teacher_data.client_id, db_teacher))
                 created += 1
 
         except Exception as e:
@@ -180,7 +187,8 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -190,6 +198,7 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for batch_data in bulk_data.batches:
         try:
@@ -202,7 +211,7 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
                 ).first()
 
             if existing:
-                update_data = batch_data.model_dump(exclude={"device_id"})
+                update_data = batch_data.model_dump(exclude={"client_id", "device_id"})
 
                 # Convert timestamp fields to datetime
                 if "deleted_at" in update_data and update_data["deleted_at"] is not None:
@@ -217,14 +226,16 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
                 for field, value in update_data.items():
                     setattr(existing, field, value)
                 updated += 1
+                mapped.append((batch_data.client_id, existing))
             else:
                 db_batch = Batch(
-                    **_ts(batch_data.model_dump(exclude={"device_id"})),
+                    **_ts(batch_data.model_dump(exclude={"client_id", "device_id"})),
                     device_id=batch_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
                 )
                 db.add(db_batch)
+                mapped.append((batch_data.client_id, db_batch))
                 created += 1
 
         except Exception as e:
@@ -236,7 +247,8 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -246,6 +258,7 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for student_data in bulk_data.students:
         try:
@@ -256,7 +269,7 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
             ).first()
 
             if existing:
-                update_data = student_data.model_dump(exclude={"device_id", "roll_number", "academic_year", "person_key"})
+                update_data = student_data.model_dump(exclude={"client_id", "device_id", "roll_number", "academic_year", "person_key"})
 
                 # Convert timestamp fields to datetime
                 if "deleted_at" in update_data and update_data["deleted_at"] is not None:
@@ -271,14 +284,16 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
                 for field, value in update_data.items():
                     setattr(existing, field, value)
                 updated += 1
+                mapped.append((student_data.client_id, existing))
             else:
                 db_student = Student(
-                    **_ts(student_data.model_dump(exclude={"device_id"})),
+                    **_ts(student_data.model_dump(exclude={"client_id", "device_id"})),
                     device_id=student_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
                 )
                 db.add(db_student)
+                mapped.append((student_data.client_id, db_student))
                 created += 1
 
         except Exception as e:
@@ -290,7 +305,8 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -300,6 +316,7 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
     created = 0
     skipped = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for fee_data in bulk_data.fee_records:
         try:
@@ -319,9 +336,10 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
                         existing.deleted_at = timestamp_to_datetime(fee_data.deleted_at) if fee_data.deleted_at else None
                         existing.last_synced_at = now_ist()
                     skipped += 1
+                    mapped.append((fee_data.client_id, existing))
             else:
                 # Convert timestamp to datetime for date field
-                fee_dict = _ts(fee_data.model_dump(exclude={"device_id"}))
+                fee_dict = _ts(fee_data.model_dump(exclude={"client_id", "device_id"}))
                 fee_dict["date"] = timestamp_to_datetime(fee_data.date)
 
                 db_fee = FeeRecord(
@@ -331,6 +349,7 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
                     # created_at uses default from model
                 )
                 db.add(db_fee)
+                mapped.append((fee_data.client_id, db_fee))
                 created += 1
 
         except Exception as e:
@@ -342,7 +361,8 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
         "success": True,
         "created": created,
         "skipped": skipped,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -352,6 +372,7 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for attendance_data in bulk_data.attendance:
         try:
@@ -370,8 +391,9 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
                     existing.is_present = attendance_data.is_present
                     existing.last_synced_at = now_ist()
                     updated += 1
+                    mapped.append((attendance_data.client_id, existing))
             else:
-                attendance_dict = attendance_data.model_dump(exclude={"device_id"})
+                attendance_dict = attendance_data.model_dump(exclude={"client_id", "device_id"})
                 attendance_dict["date"] = attendance_date
 
                 db_attendance = Attendance(
@@ -381,6 +403,7 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
                     # created_at uses default from model
                 )
                 db.add(db_attendance)
+                mapped.append((attendance_data.client_id, db_attendance))
                 created += 1
 
         except Exception as e:
@@ -392,7 +415,8 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
@@ -402,6 +426,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
     created = 0
     updated = 0
     errors = []
+    mapped = []   # (phone local id, row) -> returned as id mapping
 
     for expense_data in bulk_data.expenses:
         try:
@@ -422,7 +447,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
 
             if existing:
                 # Update existing
-                for key, value in expense_data.model_dump(exclude_unset=True, exclude={"device_id", "id"}).items():
+                for key, value in expense_data.model_dump(exclude_unset=True, exclude={"client_id", "device_id", "id"}).items():
                     # Convert expense_date if present
                     if key in ("expense_date", "deleted_at") and value is not None:
                         value = timestamp_to_datetime(value)
@@ -430,9 +455,10 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 existing.last_synced_at = now_ist()
                 existing.updated_at = now_ist()
                 updated += 1
+                mapped.append((expense_data.client_id, existing))
             else:
                 # Create new - convert expense_date
-                expense_dict = _ts(expense_data.model_dump(exclude={"device_id", "id"}))
+                expense_dict = _ts(expense_data.model_dump(exclude={"client_id", "device_id", "id"}))
                 expense_dict["expense_date"] = timestamp_to_datetime(expense_data.expense_date)
 
                 db_expense = Expense(
@@ -442,6 +468,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                     # created_at and updated_at use defaults from model
                 )
                 db.add(db_expense)
+                mapped.append((expense_data.client_id, db_expense))
                 created += 1
 
         except Exception as e:
@@ -453,7 +480,8 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
         "success": True,
         "created": created,
         "updated": updated,
-        "errors": errors
+        "errors": errors,
+        "ids": [{"client_id": c, "id": row.id} for c, row in mapped if c is not None and row.id is not None],
     }
 
 
