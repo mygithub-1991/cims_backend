@@ -4,7 +4,7 @@ from typing import List
 from datetime import datetime
 from app.database import get_db
 from app.models import Student
-from app.models import Batch
+from app.models import Batch, AcademicYear
 from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, timestamp_to_datetime
 from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
@@ -161,8 +161,8 @@ def promote_student(student_id: int, data: StudentPromote, db: Session = Depends
     src = db.query(Student).filter(Student.id == student_id).first()
     if not src:
         raise HTTPException(status_code=404, detail="Student not found")
-    if not valid_year(data.to_academic_year):
-        raise HTTPException(status_code=400, detail="Invalid academic year (use e.g. 2026-2027)")
+    if not db.query(AcademicYear).filter(AcademicYear.label == data.to_academic_year).first():
+        raise HTTPException(status_code=400, detail="Unknown academic year - add it to the academic year list first")
     if data.to_academic_year == src.academic_year:
         raise HTTPException(status_code=400, detail="Student is already in this academic year")
 

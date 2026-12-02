@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, BigInteger, Boolean, ForeignKey, Text, Enum, DateTime
+from sqlalchemy import Column, Integer, String, Float, BigInteger, Boolean, ForeignKey, Text, Enum, DateTime, Date
 from sqlalchemy.orm import relationship
 from app.database import Base
 from datetime import datetime
@@ -71,6 +71,16 @@ class Teacher(Base):
     batches = relationship("Batch", back_populates="teacher")
 
 
+class AcademicYear(Base):
+    """Master list of academic years (April 1 - March 31), e.g. label "2026-2027"."""
+    __tablename__ = "academic_years"
+
+    id = Column(Integer, primary_key=True)
+    label = Column(String(9), unique=True, nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+
+
 class Batch(Base):
     __tablename__ = "batches"
 
@@ -78,7 +88,7 @@ class Batch(Base):
     name = Column(String(255), nullable=False)
     time = Column(String(100), nullable=False)
     teacher_id = Column(Integer, ForeignKey("teachers.id", ondelete="NO ACTION"), nullable=False)
-    academic_year = Column(String(9), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
+    academic_year = Column(String(9), ForeignKey("academic_years.label"), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
     is_deleted = Column(Boolean, default=False, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
@@ -97,7 +107,7 @@ class Student(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     roll_number = Column(String(50), nullable=False, index=True)
-    academic_year = Column(String(9), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
+    academic_year = Column(String(9), ForeignKey("academic_years.label"), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
     person_key = Column(String(36), nullable=False, default=new_person_key, index=True)  # same student across years
     name = Column(String(255), nullable=False)
     contact_number = Column(String(20), nullable=False)
@@ -183,7 +193,7 @@ class Expense(Base):
     description = Column(Text, nullable=False)
     amount = Column(Float, nullable=False)
     expense_date = Column(DateTime(timezone=True), nullable=False, index=True)
-    academic_year = Column(String(9), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
+    academic_year = Column(String(9), ForeignKey("academic_years.label"), nullable=False, default=current_academic_year, server_default="2026-2027", index=True)
     payment_method = Column(String(50), nullable=False)  # Cash, UPI, Card, etc.
     vendor_name = Column(String(255), nullable=True)
     receipt_number = Column(String(100), nullable=True)

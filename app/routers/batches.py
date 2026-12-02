@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
 from app.database import get_db
-from app.models import Batch
+from app.models import Batch, AcademicYear
 from app.schemas import BatchCreate, BatchUpdate, BatchResponse, BatchCopyYear, timestamp_to_datetime
 from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
@@ -39,8 +39,9 @@ def get_batches(
 @router.post("/copy-year", response_model=List[BatchResponse], status_code=status.HTTP_201_CREATED)
 def copy_batches_to_year(data: BatchCopyYear, db: Session = Depends(get_db)):
     """Copy a year's batches (name, timing, teacher) into another year, skipping names already there."""
-    if not (valid_year(data.from_academic_year) and valid_year(data.to_academic_year)):
-        raise HTTPException(status_code=400, detail="Invalid academic year")
+    known = {y.label for y in db.query(AcademicYear).all()}
+    if data.from_academic_year not in known or data.to_academic_year not in known:
+        raise HTTPException(status_code=400, detail="Unknown academic year")
     if data.from_academic_year == data.to_academic_year:
         raise HTTPException(status_code=400, detail="Source and target year are the same")
     have = {b.name for b in db.query(Batch).filter(Batch.academic_year == data.to_academic_year, Batch.is_deleted == False)}

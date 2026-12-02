@@ -108,6 +108,8 @@ class BatchBase(BaseModel):
     teacher_id: int
     academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
 
+    _v_year = field_validator('academic_year')(lambda cls, v: _check_year(v))
+
 
 class BatchCreate(BatchBase):
     device_id: Optional[str] = None
@@ -159,6 +161,8 @@ class StudentBase(BaseModel):
     school_id: Optional[int] = None
     academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
     person_key: str = Field(default_factory=new_person_key, description="Same value for the same student in every academic year")
+
+    _v_year = field_validator('academic_year')(lambda cls, v: _check_year(v))
 
 
 class StudentCreate(StudentBase):
@@ -283,6 +287,8 @@ class ExpenseBase(BaseModel):
     notes: Optional[str] = None
     academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
 
+    _v_year = field_validator('academic_year')(lambda cls, v: _check_year(v))
+
 
 class ExpenseCreate(ExpenseBase):
     device_id: Optional[str] = None
@@ -380,6 +386,12 @@ class BulkAttendanceCreate(BaseModel):
 
 
 # Expense Schemas
+
+
+def _check_year(v: str) -> str:
+    if not _valid_year(v):
+        raise ValueError("academic_year must look like 2026-2027")
+    return v
 
 
 # Promotion (move a student into another academic year)
