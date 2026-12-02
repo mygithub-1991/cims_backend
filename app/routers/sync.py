@@ -15,6 +15,13 @@ from app.utils.timezone import now_ist, datetime_to_timestamp
 router = APIRouter()
 
 
+def _ts(d: dict) -> dict:
+    """Convert client epoch-ms fields in a push payload to datetimes."""
+    if d.get("deleted_at") is not None:
+        d["deleted_at"] = timestamp_to_datetime(d["deleted_at"])
+    return d
+
+
 @router.post("/pull", response_model=SyncResponse)
 def pull_sync(sync_request: SyncRequest, db: Session = Depends(get_db)):
     """
@@ -91,7 +98,7 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
             else:
                 # Create new
                 db_school = School(
-                    **school_data.model_dump(exclude={"device_id"}),
+                    **_ts(school_data.model_dump(exclude={"device_id"})),
                     device_id=school_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
@@ -150,7 +157,7 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
                 updated += 1
             else:
                 # Create new - convert date_of_joining
-                teacher_dict = teacher_data.model_dump(exclude={"device_id"})
+                teacher_dict = _ts(teacher_data.model_dump(exclude={"device_id"}))
                 teacher_dict["date_of_joining"] = timestamp_to_datetime(teacher_data.date_of_joining)
 
                 db_teacher = Teacher(
@@ -209,7 +216,7 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
                 updated += 1
             else:
                 db_batch = Batch(
-                    **batch_data.model_dump(exclude={"device_id"}),
+                    **_ts(batch_data.model_dump(exclude={"device_id"})),
                     device_id=batch_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
@@ -260,7 +267,7 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
                 updated += 1
             else:
                 db_student = Student(
-                    **student_data.model_dump(exclude={"device_id"}),
+                    **_ts(student_data.model_dump(exclude={"device_id"})),
                     device_id=student_data.device_id,
                     last_synced_at=now_ist()
                     # created_at and updated_at use defaults from model
@@ -294,10 +301,21 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
             existing = db.query(FeeRecord).filter(FeeRecord.receipt_id == fee_data.receipt_id).first()
 
             if existing:
-                skipped += 1
+                same = (existing.student_id == fee_data.student_id
+                        and abs(existing.amount_paid - fee_data.amount_paid) < 0.005)
+                if not same:
+                    # A DIFFERENT payment is using this receipt number - never drop it silently
+                    errors.append({"receipt_id": fee_data.receipt_id,
+                                   "error": "Receipt number already used by a different payment"})
+                else:
+                    if fee_data.is_deleted != existing.is_deleted:
+                        existing.is_deleted = fee_data.is_deleted
+                        existing.deleted_at = timestamp_to_datetime(fee_data.deleted_at) if fee_data.deleted_at else None
+                        existing.last_synced_at = now_ist()
+                    skipped += 1
             else:
                 # Convert timestamp to datetime for date field
-                fee_dict = fee_data.model_dump(exclude={"device_id"})
+                fee_dict = _ts(fee_data.model_dump(exclude={"device_id"}))
                 fee_dict["date"] = timestamp_to_datetime(fee_data.date)
 
                 db_fee = FeeRecord(
@@ -326,6 +344,7 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
 def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_db)):
     """Push attendance data from mobile device to server"""
     created = 0
+    updated = 0
     errors = []
 
     for attendance_data in bulk_data.attendance:
@@ -339,7 +358,13 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
                 Attendance.date == attendance_date
             ).first()
 
-            if not existing:
+            if existing:
+                # A corrected present/absent mark must reach the server too
+                if existing.is_present != attendance_data.is_present:
+                    existing.is_present = attendance_data.is_present
+                    existing.last_synced_at = now_ist()
+                    updated += 1
+            else:
                 attendance_dict = attendance_data.model_dump(exclude={"device_id"})
                 attendance_dict["date"] = attendance_date
 
@@ -360,6 +385,7 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
     return {
         "success": True,
         "created": created,
+        "updated": updated,
         "errors": errors
     }
 
@@ -391,7 +417,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 # Update existing
                 for key, value in expense_data.model_dump(exclude_unset=True, exclude={"device_id", "id"}).items():
                     # Convert expense_date if present
-                    if key == "expense_date" and value is not None:
+                    if key in ("expense_date", "deleted_at") and value is not None:
                         value = timestamp_to_datetime(value)
                     setattr(existing, key, value)
                 existing.last_synced_at = now_ist()
@@ -399,7 +425,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 updated += 1
             else:
                 # Create new - convert expense_date
-                expense_dict = expense_data.model_dump(exclude={"device_id", "id"})
+                expense_dict = _ts(expense_data.model_dump(exclude={"device_id", "id"}))
                 expense_dict["expense_date"] = timestamp_to_datetime(expense_data.expense_date)
 
                 db_expense = Expense(

@@ -19,6 +19,8 @@ class SchoolBase(BaseModel):
 
 class SchoolCreate(SchoolBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class SchoolUpdate(BaseModel):
@@ -62,6 +64,8 @@ class TeacherBase(BaseModel):
 
 class TeacherCreate(TeacherBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class TeacherUpdate(BaseModel):
@@ -105,6 +109,8 @@ class BatchBase(BaseModel):
 
 class BatchCreate(BatchBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class BatchUpdate(BaseModel):
@@ -153,6 +159,8 @@ class StudentBase(BaseModel):
 
 class StudentCreate(StudentBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class StudentUpdate(BaseModel):
@@ -204,6 +212,8 @@ class FeeRecordBase(BaseModel):
 
 class FeeRecordCreate(FeeRecordBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class FeeRecordResponse(FeeRecordBase):
@@ -271,6 +281,8 @@ class ExpenseBase(BaseModel):
 
 class ExpenseCreate(ExpenseBase):
     device_id: Optional[str] = None
+    is_deleted: bool = False
+    deleted_at: Optional[int] = None
 
 
 class ExpenseUpdate(BaseModel):
