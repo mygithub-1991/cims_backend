@@ -159,6 +159,8 @@ class StudentBase(BaseModel):
     referred_by: Optional[str] = None
     board: Optional[str] = None
     school_id: Optional[int] = None
+    offer_id: Optional[int] = None
+    discount_amount: float = 0.0   # total_fees is already net of this
     academic_year: str = Field(default_factory=current_academic_year, description="e.g. 2026-2027")
     person_key: str = Field(default_factory=new_person_key, description="Same value for the same student in every academic year")
 
@@ -184,6 +186,8 @@ class StudentUpdate(BaseModel):
     referred_by: Optional[str] = None
     board: Optional[str] = None
     school_id: Optional[int] = None
+    offer_id: Optional[int] = None
+    discount_amount: Optional[float] = None
     is_deleted: Optional[bool] = None
     deleted_at: Optional[int] = None
     delete_reason: Optional[str] = None
@@ -474,3 +478,104 @@ class BatchCopyYear(BaseModel):
     from_academic_year: str
     to_academic_year: str
     batch_ids: Optional[List[int]] = None  # copy only these batches; None = all
+
+
+# ---------- Offers & Enquiries (timestamps are Unix milliseconds, like everything else) ----------
+def _ms(v: Any) -> Optional[int]:
+    return datetime_to_timestamp(v) if isinstance(v, datetime) else v
+
+
+class OfferIn(BaseModel):
+    name: str
+    offer_type: str = Field(..., pattern="^(percent|flat|perk)$")
+    value: float = Field(0.0, ge=0)
+    description: Optional[str] = None
+    valid_from: Optional[int] = None
+    valid_to: Optional[int] = None
+    is_active: bool = True
+
+
+class OfferOut(BaseModel):
+    id: int
+    name: str
+    offer_type: str
+    value: float
+    description: Optional[str] = None
+    valid_from: Optional[int] = None
+    valid_to: Optional[int] = None
+    is_active: bool
+    updated_at: int
+
+    @field_validator('valid_from', 'valid_to', 'updated_at', mode='before')
+    @classmethod
+    def _to_ms(cls, v: Any):
+        return _ms(v)
+
+    class Config:
+        from_attributes = True
+
+
+class EnquiryIn(BaseModel):
+    child_name: str
+    parent_name: Optional[str] = None
+    contact_number: str
+    class_name: Optional[str] = None
+    school_name: Optional[str] = None
+    source: Optional[str] = None
+    referred_by: Optional[str] = None
+    interested_batch_id: Optional[int] = None
+    next_followup: Optional[int] = None
+    offer_id: Optional[int] = None
+    notes: Optional[str] = None
+    academic_year: Optional[str] = None
+
+
+class EnquiryUpdate(BaseModel):
+    child_name: Optional[str] = None
+    parent_name: Optional[str] = None
+    contact_number: Optional[str] = None
+    class_name: Optional[str] = None
+    school_name: Optional[str] = None
+    source: Optional[str] = None
+    referred_by: Optional[str] = None
+    interested_batch_id: Optional[int] = None
+    status: Optional[str] = Field(None, pattern="^(new|contacted|visited|offer_given|converted|lost)$")
+    lost_reason: Optional[str] = None
+    next_followup: Optional[int] = None
+    offer_id: Optional[int] = None
+    converted_student_id: Optional[int] = None
+
+
+class FollowUpIn(BaseModel):
+    note: str
+    next_followup: Optional[int] = None
+    status: Optional[str] = Field(None, pattern="^(new|contacted|visited|offer_given|converted|lost)$")
+
+
+class EnquiryOut(BaseModel):
+    id: int
+    academic_year: str
+    child_name: str
+    parent_name: Optional[str] = None
+    contact_number: str
+    class_name: Optional[str] = None
+    school_name: Optional[str] = None
+    source: Optional[str] = None
+    referred_by: Optional[str] = None
+    interested_batch_id: Optional[int] = None
+    status: str
+    lost_reason: Optional[str] = None
+    next_followup: Optional[int] = None
+    notes: Optional[str] = None
+    offer_id: Optional[int] = None
+    converted_student_id: Optional[int] = None
+    created_at: int
+    updated_at: int
+
+    @field_validator('next_followup', 'created_at', 'updated_at', mode='before')
+    @classmethod
+    def _to_ms(cls, v: Any):
+        return _ms(v)
+
+    class Config:
+        from_attributes = True

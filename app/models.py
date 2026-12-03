@@ -124,6 +124,8 @@ class Student(Base):
     delete_reason = Column(String(500), nullable=True)
     cancelled_at = Column(DateTime(timezone=True), nullable=True)   # admission cancelled (withdrawn); money kept
     cancel_reason = Column(String(500), nullable=True)
+    offer_id = Column(Integer, ForeignKey("offers.id", ondelete="NO ACTION"), nullable=True)
+    discount_amount = Column(Float, nullable=False, default=0.0, server_default="0")  # total_fees is already net of this
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist)
 
@@ -236,3 +238,46 @@ class SyncLog(Base):
     synced_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
     status = Column(String(20), nullable=False)  # success, failed
     error_message = Column(Text, nullable=True)
+
+
+class Offer(Base):
+    """Admin-managed master: a discount or perk that can be linked to an enquiry or admission."""
+    __tablename__ = "offers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(255), nullable=False)
+    offer_type = Column(String(20), nullable=False)       # percent | flat | perk
+    value = Column(Float, nullable=False, default=0.0)    # % or rupees; 0 for perk
+    description = Column(String(500), nullable=True)      # e.g. "Free picnic", "Sibling joins free"
+    valid_from = Column(DateTime(timezone=True), nullable=True)
+    valid_to = Column(DateTime(timezone=True), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist)
+
+
+class Enquiry(Base):
+    __tablename__ = "enquiries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    academic_year = Column(String(9), ForeignKey("academic_years.label"), nullable=False, default=current_academic_year, index=True)
+    child_name = Column(String(255), nullable=False)
+    parent_name = Column(String(255), nullable=True)
+    contact_number = Column(String(20), nullable=False, index=True)
+    class_name = Column(String(50), nullable=True)
+    school_name = Column(String(255), nullable=True)
+    source = Column(String(50), nullable=True)            # walk-in | referral | social | hoarding | school | other
+    referred_by = Column(String(255), nullable=True)
+    interested_batch_id = Column(Integer, ForeignKey("batches.id", ondelete="NO ACTION"), nullable=True)
+    status = Column(String(20), nullable=False, default="new", index=True)  # new|contacted|visited|offer_given|converted|lost
+    lost_reason = Column(String(255), nullable=True)
+    next_followup = Column(DateTime(timezone=True), nullable=True)
+    notes = Column(Text, nullable=True)                   # dated follow-up log, newest last
+    offer_id = Column(Integer, ForeignKey("offers.id"), nullable=True)
+    converted_student_id = Column(Integer, ForeignKey("students.id"), nullable=True)
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist)
