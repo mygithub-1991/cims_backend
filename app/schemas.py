@@ -455,3 +455,4 @@ class StudentPromote(BaseModel):
 class BatchCopyYear(BaseModel):
     from_academic_year: str
     to_academic_year: str
+    batch_ids: Optional[List[int]] = None  # copy only these batches; None = all

@@ -48,6 +48,8 @@ def copy_batches_to_year(data: BatchCopyYear, db: Session = Depends(get_db)):
     have = {b.name for b in db.query(Batch).filter(Batch.academic_year == data.to_academic_year, Batch.is_deleted == False)}
     created = []
     for b in db.query(Batch).filter(Batch.academic_year == data.from_academic_year, Batch.is_deleted == False).all():
+        if data.batch_ids is not None and b.id not in data.batch_ids:
+            continue
         if b.name in have:
             continue
         nb = Batch(name=b.name, time=b.time, teacher_id=b.teacher_id, academic_year=data.to_academic_year,

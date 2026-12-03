@@ -72,6 +72,7 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for school_data in bulk_data.schools:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Check if school exists by device_id or by matching unique fields
             existing = None
@@ -111,7 +112,10 @@ def push_schools(bulk_data: BulkSchoolCreate, db: Session = Depends(get_db)):
                 mapped.append((school_data.client_id, db_school))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"school": school_data.school_name, "error": str(e)})
 
     db.commit()
@@ -134,6 +138,7 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for teacher_data in bulk_data.teachers:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Check if teacher exists by device_id or by matching unique fields
             existing = None
@@ -178,7 +183,10 @@ def push_teachers(bulk_data: BulkTeacherCreate, db: Session = Depends(get_db)):
                 mapped.append((teacher_data.client_id, db_teacher))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"teacher": teacher_data.name, "error": str(e)})
 
     db.commit()
@@ -201,6 +209,7 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for batch_data in bulk_data.batches:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             existing = None
             if batch_data.device_id:
@@ -238,7 +247,10 @@ def push_batches(bulk_data: BulkBatchCreate, db: Session = Depends(get_db)):
                 mapped.append((batch_data.client_id, db_batch))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"batch": batch_data.name, "error": str(e)})
 
     db.commit()
@@ -261,6 +273,7 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for student_data in bulk_data.students:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Check by roll number (unique identifier)
             existing = db.query(Student).filter(
@@ -296,7 +309,10 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
                 mapped.append((student_data.client_id, db_student))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"student": student_data.roll_number, "error": str(e)})
 
     db.commit()
@@ -319,6 +335,7 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for fee_data in bulk_data.fee_records:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Check by receipt ID (unique identifier)
             existing = db.query(FeeRecord).filter(FeeRecord.receipt_id == fee_data.receipt_id).first()
@@ -352,7 +369,10 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
                 mapped.append((fee_data.client_id, db_fee))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"receipt_id": fee_data.receipt_id, "error": str(e)})
 
     db.commit()
@@ -375,6 +395,7 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for attendance_data in bulk_data.attendance:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Convert timestamp to datetime for date field
             attendance_date = timestamp_to_datetime(attendance_data.date)
@@ -406,7 +427,10 @@ def push_attendance(bulk_data: BulkAttendanceCreate, db: Session = Depends(get_d
                 mapped.append((attendance_data.client_id, db_attendance))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"student_id": attendance_data.student_id, "error": str(e)})
 
     db.commit()
@@ -429,6 +453,7 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
     mapped = []   # (phone local id, row) -> returned as id mapping
 
     for expense_data in bulk_data.expenses:
+        sp = db.begin_nested()  # per-row savepoint: one bad row must not abort the whole batch
         try:
             # Match the SAME expense: by server id when the device knows it, otherwise by
             # its natural key. (Matching on device_id alone made every new expense from a
@@ -471,7 +496,10 @@ def push_expenses(bulk_data: BulkExpenseCreate, db: Session = Depends(get_db)):
                 mapped.append((expense_data.client_id, db_expense))
                 created += 1
 
+            db.flush()
+            sp.commit()
         except Exception as e:
+            sp.rollback()
             errors.append({"description": getattr(expense_data, 'description', 'Unknown'), "error": str(e)})
 
     db.commit()
