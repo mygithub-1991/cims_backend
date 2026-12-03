@@ -169,6 +169,7 @@ class StudentCreate(StudentBase):
     device_id: Optional[str] = None
     is_deleted: bool = False
     deleted_at: Optional[int] = None
+    delete_reason: Optional[str] = None
 
 
 class StudentUpdate(BaseModel):
@@ -183,6 +184,7 @@ class StudentUpdate(BaseModel):
     school_id: Optional[int] = None
     is_deleted: Optional[bool] = None
     deleted_at: Optional[int] = None
+    delete_reason: Optional[str] = None
     updated_at: Optional[int] = None
 
 
@@ -190,6 +192,7 @@ class StudentResponse(StudentBase):
     id: int
     paid_fees: float = Field(..., description="Total paid fees (computed from fee_records)")
     is_deleted: bool
+    delete_reason: Optional[str] = None
     deleted_at: Optional[int] = Field(None, description="Deletion timestamp (Unix milliseconds, IST)")
     created_at: int = Field(..., description="Creation timestamp (Unix milliseconds, IST)")
     updated_at: int = Field(..., description="Last update timestamp (Unix milliseconds, IST)")

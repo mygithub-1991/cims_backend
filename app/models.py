@@ -121,6 +121,7 @@ class Student(Base):
     school_id = Column(Integer, ForeignKey("schools.id", ondelete="NO ACTION"), nullable=True)
     is_deleted = Column(Boolean, default=False, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+    delete_reason = Column(String(500), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist)
 

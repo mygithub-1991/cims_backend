@@ -1,16 +1,29 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from datetime import datetime
 from app.database import get_db
 from app.utils.tombstones import log_tombstone
 from app.models import Student
-from app.models import Batch, AcademicYear
+from app.models import Batch, AcademicYear, FeeRecord
 from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, timestamp_to_datetime
 from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
 
 router = APIRouter()
+
+
+def _check_deletable(db: Session, student_id: int, reason: Optional[str]) -> str:
+    """A student can only be deleted with a reason and when no live fee record is attached."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="A reason is required to delete a student")
+    if len(reason) > 500:
+        raise HTTPException(status_code=400, detail="Reason is too long (max 500 characters)")
+    n = db.query(FeeRecord).filter(FeeRecord.student_id == student_id, FeeRecord.is_deleted == False).count()
+    if n:
+        raise HTTPException(status_code=409, detail=f"Cannot delete: student has {n} fee record(s). Void them first.")
+    return reason
 
 
 @router.get("/", response_model=List[StudentResponse])
@@ -99,6 +112,11 @@ def update_student(
 
     update_data = student.model_dump(exclude_unset=True)
 
+    if update_data.get("is_deleted") and not db_student.is_deleted:
+        update_data["delete_reason"] = _check_deletable(db, student_id, update_data.get("delete_reason"))
+    elif update_data.get("is_deleted") is False:
+        update_data["delete_reason"] = None
+
     # Convert timestamp fields to datetime
     if "deleted_at" in update_data and update_data["deleted_at"] is not None:
         update_data["deleted_at"] = timestamp_to_datetime(update_data["deleted_at"])
@@ -118,13 +136,15 @@ def update_student(
 
 
 @router.delete("/{student_id}")
-def delete_student(student_id: int, soft: bool = True, db: Session = Depends(get_db)):
-    """Delete a student (soft delete by default)"""
+def delete_student(student_id: int, reason: Optional[str] = None, soft: bool = True, db: Session = Depends(get_db)):
+    """Delete a student (soft delete by default). Needs a reason; refused while fee records exist."""
     db_student = db.query(Student).filter(Student.id == student_id).first()
     if not db_student:
         raise HTTPException(status_code=404, detail="Student not found")
 
+    reason = _check_deletable(db, student_id, reason)
     if soft:
+        db_student.delete_reason = reason
         db_student.is_deleted = True
         db_student.deleted_at = now_ist()
         db_student.updated_at = now_ist()
@@ -146,6 +166,7 @@ def restore_student(student_id: int, db: Session = Depends(get_db)):
 
     db_student.is_deleted = False
     db_student.deleted_at = None
+    db_student.delete_reason = None
     db_student.updated_at = now_ist()
     db.commit()
     db.refresh(db_student)
