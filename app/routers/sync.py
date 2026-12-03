@@ -24,6 +24,16 @@ def _ts(d: dict) -> dict:
     return d
 
 
+@router.get("/ids")
+def server_ids(db: Session = Depends(get_db)):
+    """Every id that exists on the server, so a phone can find rows whose serverId went stale."""
+    ids = lambda col: [r[0] for r in db.query(col).all()]
+    return {
+        "schools": ids(School.id), "teachers": ids(Teacher.id), "batches": ids(Batch.id),
+        "students": ids(Student.id), "fee_records": ids(FeeRecord.id), "expenses": ids(Expense.id),
+    }
+
+
 @router.post("/pull", response_model=SyncResponse)
 def pull_sync(sync_request: SyncRequest, db: Session = Depends(get_db)):
     """
@@ -355,6 +365,7 @@ def push_fee_records(bulk_data: BulkFeeRecordCreate, db: Session = Depends(get_d
                     if fee_data.is_deleted != existing.is_deleted:
                         existing.is_deleted = fee_data.is_deleted
                         existing.deleted_at = timestamp_to_datetime(fee_data.deleted_at) if fee_data.deleted_at else None
+                        existing.void_reason = fee_data.void_reason
                         existing.last_synced_at = now_ist()
                     skipped += 1
                     mapped.append((fee_data.client_id, existing))

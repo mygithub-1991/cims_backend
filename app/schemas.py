@@ -229,11 +229,13 @@ class FeeRecordCreate(FeeRecordBase):
     device_id: Optional[str] = None
     is_deleted: bool = False
     deleted_at: Optional[int] = None
+    void_reason: Optional[str] = None
 
 
 class FeeRecordResponse(FeeRecordBase):
     id: int
     is_deleted: bool
+    void_reason: Optional[str] = None
     deleted_at: Optional[int] = Field(None, description="Deletion timestamp (Unix milliseconds, IST)")
     created_at: int = Field(..., description="Creation timestamp (Unix milliseconds, IST)")
     last_synced_at: Optional[int] = Field(None, description="Last sync timestamp (Unix milliseconds, IST)")

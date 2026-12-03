@@ -91,14 +91,18 @@ def update_fee_record(fee_record_id: int, data: FeeRecordUpdate, db: Session = D
 
 
 @router.delete("/{fee_record_id}")
-def delete_fee_record(fee_record_id: int, soft: bool = True, db: Session = Depends(get_db)):
-    """Void a payment (soft, default) or remove it permanently."""
+def delete_fee_record(fee_record_id: int, reason: str = None, soft: bool = True, db: Session = Depends(get_db)):
+    """Void a payment (soft, default) or remove it permanently. A reason is required."""
     fee = db.query(FeeRecord).filter(FeeRecord.id == fee_record_id).first()
     if not fee:
         raise HTTPException(status_code=404, detail="Fee record not found")
+    reason = (reason or "").strip()
+    if not reason or len(reason) > 500:
+        raise HTTPException(status_code=400, detail="A reason (max 500 characters) is required to void a payment")
     if soft:
         fee.is_deleted = True
         fee.deleted_at = now_ist()
+        fee.void_reason = reason
         db.commit()
         return {"message": "Fee record voided"}
     log_tombstone(db, "fee_records", fee.id)

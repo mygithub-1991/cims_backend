@@ -161,6 +161,7 @@ class FeeRecord(Base):
     remarks = Column(Text, nullable=True)
     is_deleted = Column(Boolean, default=False, nullable=False)
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+    void_reason = Column(String(500), nullable=True)   # why a payment was voided
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist, index=True)
 
