@@ -4,9 +4,10 @@ from typing import List, Optional
 from datetime import datetime
 from app.database import get_db
 from app.utils.tombstones import log_tombstone
-from app.models import Student
+from app.models import Student, UserRole
 from app.models import Batch, AcademicYear, FeeRecord
-from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, timestamp_to_datetime
+from app.schemas import StudentCreate, StudentUpdate, StudentResponse, StudentPromote, StudentCancel, timestamp_to_datetime
+from app.auth import require_role
 from app.utils.academic_year import is_valid as valid_year
 from app.utils.timezone import now_ist
 
@@ -22,7 +23,7 @@ def _check_deletable(db: Session, student_id: int, reason: Optional[str]) -> str
         raise HTTPException(status_code=400, detail="Reason is too long (max 500 characters)")
     n = db.query(FeeRecord).filter(FeeRecord.student_id == student_id, FeeRecord.is_deleted == False).count()
     if n:
-        raise HTTPException(status_code=409, detail=f"Cannot delete: student has {n} fee record(s). Void them first.")
+        raise HTTPException(status_code=409, detail=f"Cannot delete: student has {n} fee record(s). Use Cancel admission instead.")
     return reason
 
 
@@ -31,6 +32,7 @@ def get_students(
     skip: int = 0,
     limit: int = 100,
     include_deleted: bool = False,
+    include_cancelled: bool = False,
     batch_id: int = None,
     search: str = None,
     academic_year: str = None,
@@ -42,6 +44,8 @@ def get_students(
         query = query.filter(Student.academic_year == academic_year)
     if not include_deleted:
         query = query.filter(Student.is_deleted == False)
+    if not include_cancelled:
+        query = query.filter(Student.cancelled_at.is_(None))   # withdrawn students stay out of active lists
     if batch_id:
         query = query.filter(Student.batch_id == batch_id)
     if search:
@@ -171,6 +175,67 @@ def restore_student(student_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_student)
     return db_student
+
+
+@router.post("/{student_id}/cancel", response_model=StudentResponse)
+def cancel_admission(student_id: int, data: StudentCancel, db: Session = Depends(get_db),
+                     user=Depends(require_role([UserRole.ADMIN]))):
+    """Cancel an admission. Money already paid is kept (fees are non-refundable);
+    an approved refund is recorded as a separate negative fee entry (RF-...)."""
+    st = db.query(Student).filter(Student.id == student_id).first()
+    if not st:
+        raise HTTPException(status_code=404, detail="Student not found")
+    if st.is_deleted:
+        raise HTTPException(status_code=400, detail="Student is deleted")
+    if st.cancelled_at is not None:
+        raise HTTPException(status_code=409, detail="Admission is already cancelled")
+    reason = (data.reason or "").strip()
+    if not reason or len(reason) > 500:
+        raise HTTPException(status_code=400, detail="A reason (max 500 characters) is required")
+
+    refund = round(data.refund_amount or 0, 2)
+    if refund < 0:
+        raise HTTPException(status_code=400, detail="Refund cannot be negative")
+    if refund > 0:
+        if refund > st.paid_fees + 0.005:
+            raise HTTPException(status_code=400, detail=f"Refund cannot exceed the amount paid ({st.paid_fees:.2f})")
+        if not (data.refund_reason or "").strip() or not (data.refund_mode or "").strip():
+            raise HTTPException(status_code=400, detail="A refund needs a refund reason and a refund mode")
+
+    now = now_ist()
+    st.cancelled_at = now
+    st.cancel_reason = reason
+    st.updated_at = now
+    st.last_synced_at = now
+    if refund > 0:
+        note = f"Refund on cancellation: {data.refund_reason.strip()}"
+        if (data.reference or "").strip():
+            note += f" (ref {data.reference.strip()})"
+        db.add(FeeRecord(
+            student_id=st.id, amount_paid=-refund, payment_method=data.refund_mode.strip(), date=now,
+            receipt_id=f"RF-{int(now.timestamp() * 1000)}", remarks=f"{note}; approved by {user.username}",
+            last_synced_at=now,
+        ))
+    db.commit()
+    db.refresh(st)
+    return st
+
+
+@router.post("/{student_id}/reinstate", response_model=StudentResponse)
+def reinstate_admission(student_id: int, db: Session = Depends(get_db),
+                        user=Depends(require_role([UserRole.ADMIN]))):
+    """Undo a cancellation (e.g. cancelled by mistake). A refund already given stays on record."""
+    st = db.query(Student).filter(Student.id == student_id).first()
+    if not st:
+        raise HTTPException(status_code=404, detail="Student not found")
+    if st.cancelled_at is None:
+        raise HTTPException(status_code=400, detail="Admission is not cancelled")
+    st.cancelled_at = None
+    st.cancel_reason = None
+    st.updated_at = st.last_synced_at = now_ist()
+    db.commit()
+    db.refresh(st)
+    return st
 
 
 @router.post("/{student_id}/promote", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)

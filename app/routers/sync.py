@@ -19,6 +19,8 @@ def _ts(d: dict) -> dict:
     """Convert client epoch-ms fields in a push payload to datetimes."""
     if d.get("deleted_at") is not None:
         d["deleted_at"] = timestamp_to_datetime(d["deleted_at"])
+    if d.get("cancelled_at") is not None:
+        d["cancelled_at"] = timestamp_to_datetime(d["cancelled_at"])
     return d
 
 
@@ -287,6 +289,8 @@ def push_students(bulk_data: BulkStudentCreate, db: Session = Depends(get_db)):
                 # Convert timestamp fields to datetime
                 if "deleted_at" in update_data and update_data["deleted_at"] is not None:
                     update_data["deleted_at"] = timestamp_to_datetime(update_data["deleted_at"])
+                if update_data.get("cancelled_at") is not None:
+                    update_data["cancelled_at"] = timestamp_to_datetime(update_data["cancelled_at"])
                 if "updated_at" in update_data and update_data["updated_at"] is not None:
                     update_data["updated_at"] = timestamp_to_datetime(update_data["updated_at"])
                 else:

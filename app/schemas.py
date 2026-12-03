@@ -170,6 +170,8 @@ class StudentCreate(StudentBase):
     is_deleted: bool = False
     deleted_at: Optional[int] = None
     delete_reason: Optional[str] = None
+    cancelled_at: Optional[int] = None
+    cancel_reason: Optional[str] = None
 
 
 class StudentUpdate(BaseModel):
@@ -193,12 +195,14 @@ class StudentResponse(StudentBase):
     paid_fees: float = Field(..., description="Total paid fees (computed from fee_records)")
     is_deleted: bool
     delete_reason: Optional[str] = None
+    cancelled_at: Optional[int] = Field(None, description="Admission cancelled (Unix milliseconds, IST)")
+    cancel_reason: Optional[str] = None
     deleted_at: Optional[int] = Field(None, description="Deletion timestamp (Unix milliseconds, IST)")
     created_at: int = Field(..., description="Creation timestamp (Unix milliseconds, IST)")
     updated_at: int = Field(..., description="Last update timestamp (Unix milliseconds, IST)")
     last_synced_at: Optional[int] = Field(None, description="Last sync timestamp (Unix milliseconds, IST)")
 
-    @field_validator('deleted_at', 'created_at', 'updated_at', 'last_synced_at', mode='before')
+    @field_validator('deleted_at', 'cancelled_at', 'created_at', 'updated_at', 'last_synced_at', mode='before')
     @classmethod
     def convert_datetime_to_timestamp(cls, v: Any) -> Optional[int]:
         if v is None:
@@ -453,6 +457,15 @@ class StudentPromote(BaseModel):
     board: Optional[str] = None
     school_id: Optional[int] = None
     device_id: Optional[str] = None
+
+
+class StudentCancel(BaseModel):
+    """Cancel an admission. Fees are non-refundable by default; refund_amount > 0 is an approved exception."""
+    reason: str
+    refund_amount: float = 0
+    refund_mode: Optional[str] = None
+    refund_reason: Optional[str] = None
+    reference: Optional[str] = None
 
 
 class BatchCopyYear(BaseModel):
