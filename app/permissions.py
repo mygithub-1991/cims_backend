@@ -18,7 +18,7 @@ MATRIX = {
     "expenses":       {AC: "rw"},
     "enquiries":      {R: "rw"},
     "offers":         {AC: "r", R: "r"},
-    "attendance":     {T: "rw"},
+    "attendance":     {AC: "r", R: "r", T: "rw"},   # read-only for staff who send parent updates
     "batches":        {AC: "r", R: "r", T: "r"},
     "teachers":       {},
     "schools":        {AC: "r", R: "r", T: "r"},

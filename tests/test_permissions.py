@@ -22,6 +22,7 @@ def test_parent_has_no_staff_module_at_all():
     (AC, "students", "r"),
     (AC, "enquiries", ""),
     (T, "attendance", "rw"),
+    (R, "attendance", "r"),
     (T, "fee_records", ""),
     (T, "expenses", ""),
     (T, "teachers", ""),
