@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from app.utils.timezone import now_ist
 
-FIRST_YEAR = 2024          # earliest year offered in the dropdown
+FIRST_YEAR = 2026          # earliest year offered in the dropdown
 _LABEL = re.compile(r"^(\d{4})-(\d{4})$")
 
 
@@ -34,6 +34,6 @@ def next_year(label: str) -> str:
 
 
 def all_years() -> List[str]:
-    """2024-2025 ... through the year after the current one (so next year can be prepared)."""
-    last = int(current_academic_year()[:4]) + 1
+    """2026-2027 ... 2030-2031."""
+    last = 2030
     return [f"{y}-{y + 1}" for y in range(FIRST_YEAR, last + 1)]
