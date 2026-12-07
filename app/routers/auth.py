@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from app.permissions import permissions_for
 from datetime import datetime
 from app.database import get_db
 from app.models import User, UserRole
@@ -244,6 +246,11 @@ async def update_user(
                 detail=f"Invalid role. Must be one of: {[r.value for r in UserRole]}",
             )
 
+    losing_admin = user.role == UserRole.ADMIN and (
+        update_data.get("is_active") is False or ("role" in update_data and update_data["role"] != UserRole.ADMIN))
+    if losing_admin:
+        _require_other_admin(db, user.id)
+
     update_data["updated_at"] = now_ist()
 
     for field, value in update_data.items():
@@ -272,12 +279,52 @@ async def delete_user(
             detail="Cannot delete your own account",
         )
 
+    if user.role == UserRole.ADMIN:
+        _require_other_admin(db, user.id)
+
     user.is_deleted = True
     user.deleted_at = now_ist()
     user.updated_at = now_ist()
     db.commit()
 
     return {"message": "User deleted successfully"}
+
+
+def _require_other_admin(db: Session, user_id: int):
+    """Never let the last active admin be removed, demoted or deactivated (nobody could manage users again)."""
+    others = db.query(User).filter(User.role == UserRole.ADMIN, User.is_active == True, User.is_deleted == False, User.id != user_id).count()  # noqa: E712
+    if others == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This is the last active admin")
+
+
+class PasswordReset(BaseModel):
+    new_password: str
+
+
+@router.put("/users/{user_id}/password")
+async def reset_user_password(
+    user_id: int,
+    body: PasswordReset,
+    current_user: User = Depends(require_role([UserRole.ADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Admin sets a new password for a user (e.g. forgotten password)."""
+    user = db.query(User).filter(User.id == user_id, User.is_deleted == False).first()  # noqa: E712
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if len(body.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    user.hashed_password = get_password_hash(body.new_password)
+    user.updated_at = now_ist()
+    db.commit()
+    return {"message": "Password updated"}
+
+
+@router.get("/permissions")
+async def my_permissions(current_user: User = Depends(get_current_user)):
+    """module -> '' | 'r' | 'rw' for the signed-in user; web and mobile menus follow this."""
+    role = current_user.role if isinstance(current_user.role, UserRole) else UserRole(current_user.role)
+    return {"role": role.value, "modules": permissions_for(role)}
 
 
 @router.get("/roles/permissions", response_model=list[RolePermissions])

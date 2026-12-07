@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, BigInteger, Boolean, ForeignKey, Text, Enum, DateTime, Date
+from sqlalchemy import Column, Integer, String, Float, BigInteger, Boolean, ForeignKey, Text, Enum, DateTime, Date, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 from datetime import datetime
@@ -12,6 +12,7 @@ class UserRole(str, enum.Enum):
     TEACHER = "teacher"
     ACCOUNTANT = "accountant"
     RECEPTION = "reception"
+    PARENT = "parent"
 
 
 class User(Base):
@@ -29,6 +30,16 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=now_ist, onupdate=now_ist)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class UserChild(Base):
+    """Links a parent login to a child. person_key follows the child across academic years."""
+    __tablename__ = "user_children"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    person_key = Column(String(36), nullable=False, index=True)
+    __table_args__ = (UniqueConstraint("user_id", "person_key"),)
 
 
 class School(Base):
