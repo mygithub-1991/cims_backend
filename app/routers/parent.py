@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, require_role
 from app.database import get_db
-from app.models import Attendance, Student, User, UserChild, UserRole
+from app.models import Announcement, Attendance, Student, User, UserChild, UserRole
 from app.utils.timezone import now_ist
 
 router = APIRouter()
@@ -71,3 +71,33 @@ def my_children(user: User = Depends(require_role([UserRole.PARENT])), db: Sessi
             } for s in years],
         })
     return out
+
+
+class AnnouncementIn(BaseModel):
+    title: str
+    message: str
+
+
+def _ann(a: Announcement):
+    return {"id": a.id, "title": a.title, "message": a.message, "created_at": int(a.created_at.timestamp() * 1000)}
+
+
+@router.post("/announcements")
+def publish(body: AnnouncementIn, _=Depends(require_role([UserRole.ADMIN])), db: Session = Depends(get_db)):
+    if not body.title.strip() or not body.message.strip():
+        raise HTTPException(400, "Title and message are required")
+    a = Announcement(title=body.title.strip()[:200], message=body.message.strip()[:2000])
+    db.add(a); db.commit(); db.refresh(a)
+    return _ann(a)
+
+
+@router.get("/announcements")
+def announcements(_=Depends(require_role([UserRole.ADMIN, UserRole.PARENT])), db: Session = Depends(get_db)):
+    return [_ann(a) for a in db.query(Announcement).order_by(Announcement.id.desc()).limit(30)]
+
+
+@router.delete("/announcements/{ann_id}")
+def unpublish(ann_id: int, _=Depends(require_role([UserRole.ADMIN])), db: Session = Depends(get_db)):
+    db.query(Announcement).filter(Announcement.id == ann_id).delete()
+    db.commit()
+    return {"deleted": ann_id}

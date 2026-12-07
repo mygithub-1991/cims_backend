@@ -42,6 +42,16 @@ class UserChild(Base):
     __table_args__ = (UniqueConstraint("user_id", "person_key"),)
 
 
+class Announcement(Base):
+    """Notice published by admin; every parent sees it in their portal."""
+    __tablename__ = "announcements"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    message = Column(String(2000), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=now_ist)
+
+
 class School(Base):
     __tablename__ = "schools"
 
